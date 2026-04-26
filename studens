@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>學生端 - 自動返回版</title>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; font-family: sans-serif; }
+        #v { width: 100vw; height: 100vh; object-fit: contain; display: none; background: #000; }
+        
+        .ui { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: #121212; display: flex; align-items: center; justify-content: center; 
+            z-index: 100; transition: opacity 0.5s; 
+        }
+        .card { text-align: center; color: white; width: 300px; }
+        input { background: #222; border: 1px solid #444; color: white; padding: 15px; border-radius: 12px; width: 100%; font-size: 20px; text-align: center; margin-bottom: 20px; outline: none; }
+        .btn { background: #007aff; color: #fff; border: none; padding: 15px; width: 100%; border-radius: 12px; font-weight: bold; cursor: pointer; font-size: 18px; }
+        #status { color: #888; font-size: 13px; margin-top: 15px; }
+    </style>
+</head>
+<body>
+
+<div id="ui" class="ui">
+    <div class="card">
+        <h1>學生連線介面</h1>
+        <input type="text" id="tid" placeholder="輸入 ROOM-XXXX">
+        <button id="join" class="btn">開始連線</button>
+        <div id="status">準備就緒</div>
+    </div>
+</div>
+
+<video id="v" autoplay playsinline></video>
+
+<script>
+    const peer = new Peer();
+    const v = document.getElementById('v');
+    const ui = document.getElementById('ui');
+    const status = document.getElementById('status');
+
+    document.getElementById('join').onclick = () => {
+        const tid = document.getElementById('tid').value.toUpperCase();
+        if(!tid) return;
+
+        status.innerText = "正在嘗試與教師連線...";
+        const conn = peer.connect(tid);
+
+        // 核心功能：監聽連線中斷
+        conn.on('close', () => resetToMain("教師已結束廣播"));
+
+        peer.on('call', (call) => {
+            call.answer();
+            
+            call.on('stream', (stream) => {
+                v.srcObject = stream;
+                v.style.display = 'block';
+                ui.style.display = 'none'; // 隱藏配對畫面
+                
+                // 檢查串流是否真的停止了 (例如教師關掉瀏覽器)
+                stream.getVideoTracks()[0].onended = () => resetToMain("廣播已結束");
+            });
+
+            // 如果教師端切斷通訊
+            call.on('close', () => resetToMain("教師已中斷通訊"));
+        });
+    };
+
+    function resetToMain(reason) {
+        v.style.display = 'none';
+        v.srcObject = null;
+        ui.style.display = 'flex'; // 顯示配對畫面
+        status.innerText = reason;
+        status.style.color = "#ff3b30";
+        
+        // 退出全螢幕
+        if (document.fullscreenElement) {
+            document.exitFullscreen().catch(()=>{});
+        }
+    }
+</script>
+</body>
+</html>
